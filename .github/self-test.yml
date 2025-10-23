@@ -1,0 +1,32 @@
+name: Self Test
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  run-action:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      # If you're testing BEFORE publishing the CLI to npm:
+      # Uncomment these two lines after you copy a tarball here (npm pack from your private CLI repo).
+      # - name: (Dev only) List local tarballs
+      #   run: ls -la *.tgz || true
+
+      - name: Run TestCopilot Action (local)
+        uses: ./
+        with:
+          threshold: 70
+          json-output: testcopilot-report.json
+          markdown-output: testcopilot-summary.md
+          max-files: 1000
+          cross-file-depth: 10
+          fail-on-threshold: false

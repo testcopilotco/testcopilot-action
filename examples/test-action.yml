@@ -1,0 +1,139 @@
+name: Test TestCopilot Action
+
+on:
+  workflow_dispatch:  # Manual trigger for testing
+  push:
+    paths:
+      - '.github/actions/scan/**'
+      - '.github/workflows/test-action.yml'
+
+jobs:
+  test-action:
+    name: Test TestCopilot GitHub Action
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      
+      - name: Test basic action functionality
+        id: test-basic
+        uses: ./.github/actions/scan  # Action automatically handles script permissions
+        with:
+          working-directory: './test-files/cypress-project-sample'
+          threshold: 50  # Low threshold for testing
+          json-output: 'test-basic-report.json'
+          markdown-output: 'test-basic-summary.md'
+          output-format: 'json'
+          fail-on-threshold: false  # Don't fail the test
+          upload-artifacts: true
+        continue-on-error: true
+      
+      - name: Verify outputs
+        run: |
+          echo "Testing action outputs..."
+          echo "Overall Score: '${{ steps.test-basic.outputs.overall-score }}'"
+          echo "Overall Grade: '${{ steps.test-basic.outputs.overall-grade }}'"
+          echo "Files Analyzed: '${{ steps.test-basic.outputs.files-analyzed }}'"
+          echo "Total Issues: '${{ steps.test-basic.outputs.total-issues }}'"
+          echo "Threshold Passed: '${{ steps.test-basic.outputs.threshold-passed }}'"
+          echo "JSON Report Path: '${{ steps.test-basic.outputs.json-report-path }}'"
+          echo "Markdown Report Path: '${{ steps.test-basic.outputs.markdown-report-path }}'"
+          
+          # Verify outputs are not empty
+          if [ -z "${{ steps.test-basic.outputs.overall-score }}" ]; then
+            echo "❌ ERROR: overall-score output is empty"
+            exit 1
+          fi
+          
+          if [ -z "${{ steps.test-basic.outputs.overall-grade }}" ]; then
+            echo "❌ ERROR: overall-grade output is empty"
+            exit 1
+          fi
+          
+          echo "✅ All outputs verified successfully"
+      
+      - name: Verify report files exist
+        run: |
+          echo "Checking for generated report files..."
+          
+          if [ -f "test-files/cypress-project-sample/test-basic-report.json" ]; then
+            echo "✅ JSON report exists"
+            echo "JSON report size: $(wc -c < test-files/cypress-project-sample/test-basic-report.json) bytes"
+          else
+            echo "❌ JSON report not found"
+            ls -la test-files/cypress-project-sample/
+            exit 1
+          fi
+          
+          if [ -f "test-files/cypress-project-sample/test-basic-summary.md" ]; then
+            echo "✅ Markdown report exists"
+            echo "Markdown report size: $(wc -c < test-files/cypress-project-sample/test-basic-summary.md) bytes"
+          else
+            echo "❌ Markdown report not found"
+            exit 1
+          fi
+      
+      - name: Test environment variable overrides
+        id: test-env-vars
+        uses: ./.github/actions/scan
+        with:
+          working-directory: './test-files/cypress-project-sample'
+          threshold: 60
+          fail-on-threshold: false
+        env:
+          TESTCOPILOT_JSON_OUTPUT: 'env-test-report.json'
+          TESTCOPILOT_MARKDOWN_OUTPUT: 'env-test-summary.md'
+          TESTCOPILOT_THRESHOLD: '40'
+          TESTCOPILOT_MODE: 'project'
+        continue-on-error: true
+      
+      - name: Verify environment overrides worked
+        run: |
+          echo "Testing environment variable overrides..."
+          
+          if [ -f "test-files/cypress-project-sample/env-test-report.json" ]; then
+            echo "✅ Environment override for JSON output worked"
+          else
+            echo "❌ Environment override for JSON output failed"
+            exit 1
+          fi
+          
+          if [ -f "test-files/cypress-project-sample/env-test-summary.md" ]; then
+            echo "✅ Environment override for Markdown output worked"
+          else
+            echo "❌ Environment override for Markdown output failed"
+            exit 1
+          fi
+      
+      - name: Test with custom configuration
+        id: test-config
+        uses: ./.github/actions/scan
+        with:
+          working-directory: './test-files/cypress-project-sample'
+          config-file: 'cypress.config.js'  # This won't be a TestCopilot config, but should handle gracefully
+          threshold: 70
+          json-output: 'config-test-report.json'
+          fail-on-threshold: false
+        continue-on-error: true
+      
+      - name: Display final test results
+        if: always()
+        run: |
+          echo "## TestCopilot Action Test Results"
+          echo ""
+          echo "### Basic Test Results:"
+          echo "- Score: ${{ steps.test-basic.outputs.overall-score }}/100"
+          echo "- Grade: ${{ steps.test-basic.outputs.overall-grade }}"
+          echo "- Files: ${{ steps.test-basic.outputs.files-analyzed }}"
+          echo "- Issues: ${{ steps.test-basic.outputs.total-issues }}"
+          echo ""
+          echo "### Environment Override Test Results:"
+          echo "- Score: ${{ steps.test-env-vars.outputs.overall-score }}/100"
+          echo "- Grade: ${{ steps.test-env-vars.outputs.overall-grade }}"
+          echo ""
+          echo "### Config Test Results:"
+          echo "- Score: ${{ steps.test-config.outputs.overall-score }}/100"
+          echo "- Grade: ${{ steps.test-config.outputs.overall-grade }}"
+          echo ""
+          echo "🎉 TestCopilot GitHub Action testing completed!"

@@ -1,0 +1,234 @@
+name: 'TestCopilot Analysis'
+description: 'Analyze test code quality and generate comprehensive reports with TestCopilot'
+author: 'TestCopilot'
+
+branding:
+  icon: 'shield'
+  color: 'blue'
+
+inputs:
+  # Core Configuration
+  working-directory:
+    description: 'Working directory to run the analysis in'
+    required: false
+    default: '.'
+  
+  # Analysis Options
+  threshold:
+    description: 'Quality threshold (0-100). CI will fail if score is below this value'
+    required: false
+    default: '70'
+  
+  # Output Configuration
+  json-output:
+    description: 'Path for JSON report output'
+    required: false
+    default: 'testcopilot-report.json'
+  
+  markdown-output:
+    description: 'Path for Markdown summary report'
+    required: false
+    default: 'testcopilot-summary.md'
+
+  # Cross-File Analysis
+  max-files:
+    description: 'Maximum number of files for cross-file analysis'
+    required: false
+    default: '1000'
+  
+  cross-file-depth:
+    description: 'Maximum directory depth to search upward for Cypress project root'
+    required: false
+    default: '10'
+  
+  # CI Behavior
+  fail-on-threshold:
+    description: 'Fail the CI build if quality score is below threshold'
+    required: false
+    default: 'true'
+
+outputs:
+  # Quality Metrics
+  overall-score:
+    description: 'Overall quality score (0-100)'
+    value: ${{ steps.scan.outputs.overall-score }}
+  
+  overall-grade:
+    description: 'Overall quality grade (A, B, C, D, F)'
+    value: ${{ steps.scan.outputs.overall-grade }}
+  
+  risk-score:
+    description: 'Overall risk score (100 - quality score)'
+    value: ${{ steps.scan.outputs.risk-score }}
+  
+  # File and Issue Counts
+  files-analyzed:
+    description: 'Number of files analyzed'
+    value: ${{ steps.scan.outputs.files-analyzed }}
+  
+  total-issues:
+    description: 'Total number of issues found'
+    value: ${{ steps.scan.outputs.total-issues }}
+  
+  files-with-issues:
+    description: 'Number of files with issues'
+    value: ${{ steps.scan.outputs.files-with-issues }}
+  
+  # Issue Breakdown
+  high-issues:
+    description: 'Number of high severity issues'
+    value: ${{ steps.scan.outputs.high-issues }}
+  
+  medium-issues:
+    description: 'Number of medium severity issues'
+    value: ${{ steps.scan.outputs.medium-issues }}
+  
+  low-issues:
+    description: 'Number of low severity issues'
+    value: ${{ steps.scan.outputs.low-issues }}
+  
+  # Report Paths
+  json-report-path:
+    description: 'Absolute path to generated JSON report'
+    value: ${{ steps.scan.outputs.json-report-path }}
+  
+  markdown-report-path:
+    description: 'Absolute path to generated Markdown report'
+    value: ${{ steps.scan.outputs.markdown-report-path }}
+  
+  # CI Status
+  threshold-passed:
+    description: 'Whether the quality threshold was met (true/false)'
+    value: ${{ steps.scan.outputs.threshold-passed }}
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Validate inputs
+      shell: bash
+      run: |
+        set -euo pipefail
+        echo "🔍 Validating TestCopilot action inputs..."
+        
+        # Validate working directory exists
+        if [[ ! -d "${{ inputs.working-directory }}" ]]; then
+          echo "❌ Error: working-directory '${{ inputs.working-directory }}' does not exist"
+          exit 1
+        fi
+        
+        # Validate threshold
+        if [[ ! "${{ inputs.threshold }}" =~ ^[0-9]+$ ]] || [ ${{ inputs.threshold }} -lt 0 ] || [ ${{ inputs.threshold }} -gt 100 ]; then
+          echo "❌ Error: threshold must be a number between 0 and 100"
+          exit 1
+        fi
+        
+        # Validate max-files
+        if [[ ! "${{ inputs.max-files }}" =~ ^[0-9]+$ ]] || [ ${{ inputs.max-files }} -lt 1 ] || [ ${{ inputs.max-files }} -gt 1000 ]; then
+          echo "❌ Error: max-files must be a number between 1 and 1000"
+          exit 1
+        fi
+        
+        echo "✅ All inputs validated successfully"
+
+    - name: Fix script permissions
+      shell: bash
+      run: |
+        set -euo pipefail
+        echo "🔧 Ensuring script permissions are correct..."
+        chmod +x "${{ github.action_path }}/scripts/install-dependencies.sh"
+        chmod +x "${{ github.action_path }}/scripts/run-scan.sh"
+        echo "✅ Script permissions fixed"
+
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: '20'
+
+    - name: Install required tools
+      shell: bash
+      run: |
+        echo "🔧 Installing required tools..."
+        # Ensure jq is available for JSON parsing
+        if ! command -v jq &> /dev/null; then
+          if [[ "$RUNNER_OS" == "Linux" ]]; then
+            sudo apt-get update -qq && sudo apt-get install -y jq
+          elif [[ "$RUNNER_OS" == "macOS" ]]; then
+            brew install jq
+          elif [[ "$RUNNER_OS" == "Windows" ]]; then
+            choco install jq
+          fi
+        fi
+        echo "✅ Tools ready"
+
+    - name: Install TestCopilot dependencies
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: |
+        set -euo pipefail
+        echo "📦 Installing TestCopilot and dependencies..."
+        ${{ github.action_path }}/scripts/install-dependencies.sh
+
+    - name: Run TestCopilot analysis
+      id: scan
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        # Map inputs to environment variables for TestCopilot
+        TESTCOPILOT_THRESHOLD: ${{ inputs.threshold }}
+        TESTCOPILOT_JSON_OUTPUT: ${{ inputs.json-output }}
+        TESTCOPILOT_MARKDOWN_OUTPUT: ${{ inputs.markdown-output }}
+        TESTCOPILOT_MAX_FILES: ${{ inputs.max-files }}
+        TESTCOPILOT_CROSS_FILE_DEPTH: ${{ inputs.cross-file-depth }}
+        # CI-specific environment variables
+        CI: 'true'
+        GITHUB_WORKSPACE: ${{ github.workspace }}
+        GITHUB_REPOSITORY: ${{ github.repository }}
+        GITHUB_SHA: ${{ github.sha }}
+        GITHUB_REF: ${{ github.ref }}
+      run: |
+        set -euo pipefail
+        echo "🚀 Running TestCopilot analysis..."
+        ${{ github.action_path }}/scripts/run-scan.sh \
+          "${{ inputs.threshold }}" \
+          "${{ inputs.fail-on-threshold }}"
+
+    - name: Add summary to job
+      if: always()
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: |
+        set -euo pipefail
+        echo "📊 Adding TestCopilot results to job summary..."
+        
+        # Check if JSON report exists
+        if [ -f "${{ inputs.json-output }}" ]; then
+          echo "## 🛡️ TestCopilot Analysis Results" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          
+          # Extract key metrics from JSON report
+          OVERALL_SCORE=$(jq -r '.project.overallScore // "N/A"' "${{ inputs.json-output }}" 2>/dev/null || echo "N/A")
+          OVERALL_GRADE=$(jq -r '.project.overallGrade // "N/A"' "${{ inputs.json-output }}" 2>/dev/null || echo "N/A")
+          FILES_ANALYZED=$(jq -r '.project.fileCount // "N/A"' "${{ inputs.json-output }}" 2>/dev/null || echo "N/A")
+          TOTAL_ISSUES=$(jq -r '.project.issueCount // "N/A"' "${{ inputs.json-output }}" 2>/dev/null || echo "N/A")
+          
+          echo "| Metric | Value |" >> $GITHUB_STEP_SUMMARY
+          echo "|--------|-------|" >> $GITHUB_STEP_SUMMARY
+          echo "| Overall Score | **${OVERALL_SCORE}/100** |" >> $GITHUB_STEP_SUMMARY
+          echo "| Overall Grade | **${OVERALL_GRADE}** |" >> $GITHUB_STEP_SUMMARY
+          echo "| Files Analyzed | ${FILES_ANALYZED} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Total Issues | ${TOTAL_ISSUES} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Threshold | ${{ inputs.threshold }}/100 |" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          
+          # Add links to reports if they exist
+          echo "### 📋 Generated Reports" >> $GITHUB_STEP_SUMMARY
+          if [ -f "${{ inputs.json-output }}" ]; then
+            echo "- 📄 [JSON Report](./${{ inputs.json-output }})" >> $GITHUB_STEP_SUMMARY
+          fi
+          if [ -f "${{ inputs.markdown-output }}" ]; then
+            echo "- 📝 [Markdown Summary](./${{ inputs.markdown-output }})" >> $GITHUB_STEP_SUMMARY
+          fi
+        else
+          echo "## ⚠️ TestCopilot Analysis" >> $GITHUB_STEP_SUMMARY
+          echo "No results available. Check the action logs for details." >> $GITHUB_STEP_SUMMARY
+        fi

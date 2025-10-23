@@ -1,0 +1,37 @@
+TestCopilot Commercial License
+Copyright © 2025 TESTCOPILOT LTD. All rights reserved.
+Registered in England and Wales (Company No. 16631436)
+
+1. Grant of License
+Subject to the terms below, TESTCOPILOT LTD (“Licensor”) grants you a limited, non-exclusive, non-transferable license to install and use the Software for your own internal development and testing purposes.
+
+Commercial use of the Software — including use to provide services to third parties, or as part of a competing or derivative product — is not permitted without prior written consent or a separate commercial agreement with TESTCOPILOT LTD.
+
+2. Restrictions
+You may not:
+- Copy, modify, distribute, sublicense, or sell the Software, in whole or in part.
+- Reverse engineer, decompile, or attempt to derive source code from any compiled component.
+- Use the Software to create or promote a competing service, product, or analysis tool.
+- Remove or obscure any copyright, trademark, or attribution notice.
+- Share, publish, or otherwise disclose the Software to any third party except as allowed by this license.
+
+3. Ownership
+All rights, title, and interest in and to the Software (including all updates, derivatives, and documentation) remain the exclusive property of TESTCOPILOT LTD.
+This license does not transfer ownership or intellectual-property rights to you.
+
+4. Termination
+This license terminates automatically if you breach any of its terms. Upon termination you must immediately cease use and destroy all copies of the Software.
+
+5. Disclaimer of Warranty
+The Software is provided “as is” without any warranty of any kind, express or implied, including but not limited to warranties of merchantability, fitness for a particular purpose, or non-infringement.
+
+6. Limitation of Liability
+In no event shall TESTCOPILOT LTD be liable for any direct, indirect, incidental, special, or consequential damages arising from the use or inability to use the Software, even if advised of the possibility of such damages.
+
+7. Governing Law
+This license shall be governed by and construed in accordance with the laws of England and Wales.
+Any disputes shall be subject to the exclusive jurisdiction of the courts of England and Wales.
+
+8. Contact
+For commercial licensing enquiries or permissions, please contact TESTCOPILOT LTD through its registered correspondence address or official company communication channels.
+

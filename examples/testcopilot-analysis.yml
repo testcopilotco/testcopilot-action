@@ -1,0 +1,90 @@
+name: TestCopilot Quality Check
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  test-quality:
+    name: Test Quality Analysis
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+      
+      - name: Run TestCopilot Analysis
+        id: testcopilot
+        uses: ./.github/actions/scan
+        with:
+          threshold: 75
+          json-output: 'testcopilot-report.json'
+          markdown-output: 'testcopilot-summary.md'
+          output-format: 'json'
+          issue-explanations: true
+          file-summaries: true
+          codebase-analysis: true
+          max-files: 25
+          fail-on-threshold: true
+          upload-artifacts: true
+      
+      - name: Upload TestCopilot Reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: testcopilot-reports
+          path: |
+            testcopilot-report.json
+            testcopilot-summary.md
+      
+      - name: Display Results
+        run: |
+          echo "## TestCopilot Results"
+          echo "Overall Score: ${{ steps.testcopilot.outputs.overall-score }}/100"
+          echo "Overall Grade: ${{ steps.testcopilot.outputs.overall-grade }}"
+          echo "Files Analyzed: ${{ steps.testcopilot.outputs.files-analyzed }}"
+          echo "Total Issues: ${{ steps.testcopilot.outputs.total-issues }}"
+          echo "Threshold Passed: ${{ steps.testcopilot.outputs.threshold-passed }}"
+      
+      - name: Comment PR with Results
+        if: github.event_name == 'pull_request' && always()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const path = 'testcopilot-summary.md';
+            
+            if (fs.existsSync(path)) {
+              const summary = fs.readFileSync(path, 'utf8');
+              const score = '${{ steps.testcopilot.outputs.overall-score }}';
+              const grade = '${{ steps.testcopilot.outputs.overall-grade }}';
+              const threshold = '${{ steps.testcopilot.outputs.threshold-passed }}' === 'true' ? '✅ Passed' : '❌ Failed';
+              
+              const comment = `## 🛡️ TestCopilot Analysis Results
+              
+              **Overall Quality**: ${score}/100 (Grade: ${grade})
+              **Threshold Check**: ${threshold}
+              
+              <details>
+              <summary>📋 Detailed Report</summary>
+              
+              ${summary}
+              
+              </details>`;
+              
+              github.rest.issues.createComment({
+                issue_number: context.issue.number,
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                body: comment
+              });
+            } else {
+              github.rest.issues.createComment({
+                issue_number: context.issue.number,
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                body: '## ⚠️ TestCopilot Analysis\n\nAnalysis completed but no detailed report was generated. Check the action logs for more information.'
+              });
+            }

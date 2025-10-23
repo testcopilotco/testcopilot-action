@@ -1,0 +1,167 @@
+name: TestCopilot Quality Gate
+
+on:
+  pull_request:
+    branches: [ main, develop ]
+    types: [ opened, synchronize, reopened ]
+
+jobs:
+  quality-gate:
+    name: Quality Gate Check
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # Full history for better analysis
+      
+      - name: Run Quality Analysis
+        id: quality-check
+        uses: ./.github/actions/scan
+        with:
+          threshold: 80
+          json-output: 'quality-report.json'
+          markdown-output: 'quality-summary.md'
+          output-format: 'json'
+          mode: 'project'
+          issue-explanations: true
+          file-summaries: true
+          codebase-analysis: true
+          max-files: 100
+          fail-on-threshold: true
+          upload-artifacts: true
+      
+      - name: Quality Gate Status
+        if: always()
+        run: |
+          echo "Quality Gate Results:"
+          echo "Score: ${{ steps.quality-check.outputs.overall-score }}/100"
+          echo "Grade: ${{ steps.quality-check.outputs.overall-grade }}"
+          echo "Threshold: 80/100"
+          echo "Status: ${{ steps.quality-check.outputs.threshold-passed == 'true' && '✅ PASSED' || '❌ FAILED' }}"
+          
+          if [ "${{ steps.quality-check.outputs.threshold-passed }}" != "true" ]; then
+            echo ""
+            echo "🚨 Quality gate failed! Your test code quality is below the required threshold."
+            echo "📊 Current score: ${{ steps.quality-check.outputs.overall-score }}/100"
+            echo "🎯 Required score: 80/100"
+            echo "📁 Files with issues: ${{ steps.quality-check.outputs.files-with-issues }}/${{ steps.quality-check.outputs.files-analyzed }}"
+            echo "🔍 Total issues found: ${{ steps.quality-check.outputs.total-issues }}"
+            echo ""
+            echo "Please review the generated reports and fix the identified issues."
+          fi
+      
+      - name: Set PR Status
+        if: always()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const score = '${{ steps.quality-check.outputs.overall-score }}';
+            const grade = '${{ steps.quality-check.outputs.overall-grade }}';
+            const passed = '${{ steps.quality-check.outputs.threshold-passed }}' === 'true';
+            const totalIssues = '${{ steps.quality-check.outputs.total-issues }}';
+            const filesAnalyzed = '${{ steps.quality-check.outputs.files-analyzed }}';
+            
+            const state = passed ? 'success' : 'failure';
+            const description = passed 
+              ? `Quality gate passed! Score: ${score}/100 (${grade})`
+              : `Quality gate failed. Score: ${score}/100 (${grade}), ${totalIssues} issues found`;
+            
+            github.rest.repos.createCommitStatus({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              sha: context.sha,
+              state: state,
+              target_url: `https://github.com/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`,
+              description: description,
+              context: 'TestCopilot Quality Gate'
+            });
+      
+      - name: Add PR Comment
+        if: always()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const score = '${{ steps.quality-check.outputs.overall-score }}';
+            const grade = '${{ steps.quality-check.outputs.overall-grade }}';
+            const passed = '${{ steps.quality-check.outputs.threshold-passed }}' === 'true';
+            const totalIssues = '${{ steps.quality-check.outputs.total-issues }}';
+            const filesAnalyzed = '${{ steps.quality-check.outputs.files-analyzed }}';
+            const highIssues = '${{ steps.quality-check.outputs.high-issues }}';
+            const mediumIssues = '${{ steps.quality-check.outputs.medium-issues }}';
+            const lowIssues = '${{ steps.quality-check.outputs.low-issues }}';
+            
+            const statusIcon = passed ? '✅' : '❌';
+            const statusText = passed ? 'PASSED' : 'FAILED';
+            
+            let comment = `## ${statusIcon} TestCopilot Quality Gate ${statusText}
+            
+            ### 📊 Overall Results
+            - **Quality Score**: ${score}/100 (Grade: **${grade}**)
+            - **Threshold**: 80/100 ${passed ? '✅' : '❌'}
+            - **Files Analyzed**: ${filesAnalyzed}
+            - **Total Issues**: ${totalIssues}
+            
+            ### 🔍 Issue Breakdown
+            | Severity | Count |
+            |----------|-------|
+            | 🔴 High | ${highIssues} |
+            | 🟡 Medium | ${mediumIssues} |
+            | ℹ️ Low | ${lowIssues} |
+            `;
+            
+            if (!passed) {
+              comment += `
+            ### 🚨 Action Required
+            Your PR does not meet the quality threshold. Please:
+            1. Review the detailed analysis report
+            2. Fix the identified issues
+            3. Push your changes to re-run the quality check
+            `;
+            }
+            
+            if (fs.existsSync('quality-summary.md')) {
+              const summary = fs.readFileSync('quality-summary.md', 'utf8');
+              comment += `
+            <details>
+            <summary>📋 View Detailed Report</summary>
+            
+            ${summary}
+            
+            </details>`;
+            }
+            
+            comment += `
+            
+            ---
+            🤖 *This comment was automatically generated by [TestCopilot Quality Gate](https://github.com/ishields2/testcopilot)*`;
+            
+            // Find existing comment and update or create new one
+            const { data: comments } = await github.rest.issues.listComments({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+            });
+            
+            const botComment = comments.find(comment => 
+              comment.user.type === 'Bot' && 
+              comment.body.includes('TestCopilot Quality Gate')
+            );
+            
+            if (botComment) {
+              await github.rest.issues.updateComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                comment_id: botComment.id,
+                body: comment
+              });
+            } else {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: context.issue.number,
+                body: comment
+              });
+            }
